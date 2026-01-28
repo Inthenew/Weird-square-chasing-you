@@ -61,12 +61,12 @@
             controls.enabled = document.pointerLockElement === canvas;
         });
 
-        const floor = new THREE.Mesh(new THREE.BoxGeometry(100, 1, 100), new THREE.MeshPhongMaterial({ color: 'green', map: new THREE.TextureLoader().load('lib/ground.jpg') }));
+        const floor = new THREE.Mesh(new THREE.BoxGeometry(200, 1, 200), new THREE.MeshPhongMaterial({ color: 'green', map: new THREE.TextureLoader().load('lib/ground.jpg') }));
         scene.add(floor);
 
         const floroBody = new CANNON.Body({
             mass: 0,
-            shape: new CANNON.Box(new CANNON.Vec3(50, 0.5, 50))
+            shape: new CANNON.Box(new CANNON.Vec3(100, 0.5, 100))
         });
         floroBody.position.set(0, 0, 0);
         world.addBody(floroBody);
