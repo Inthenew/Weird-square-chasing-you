@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <title>Fun Game</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+        }
+    </style>
+</head>
+
+<body>
+    <script src="lib/three.js"></script>
+    <script src="lib/PointerLockControls.js"></script>
+    <script src="lib/cannon.js"></script>
+    <script src="lib/GLTFLoader.js"></script>
+    <script>
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.01, 10000);
+        const renderer = new THREE.WebGLRenderer();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        document.body.appendChild(renderer.domElement);
+        scene.background = new THREE.Color('skyblue');
+
+        const loader = new THREE.GLTFLoader();
+
+        window.addEventListener('resize', () => {
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+        });
+
+        const world = new CANNON.World();
+        world.gravity.set(0, -9.82, 0);
+        world.broadphase = new CANNON.NaiveBroadphase();
+        world.solver.iterations = 10;
+
+        const playerShape = new CANNON.Sphere(2.5);
+        const playerBody = new CANNON.Body({
+            mass: 1,
+            shape: playerShape,
+            position: new CANNON.Vec3(-20, 5, 8)
+        });
+        playerBody.linearDamping = .5;
+        playerBody.updateMassProperties();
+        world.addBody(playerBody);
+
+        const controls = new PointerLockControls(camera, playerBody);
+        scene.add(controls.getObject());
+        controls.getObject().position.set(playerBody.position.x, playerBody.position.y, playerBody.position.z);
+        controls.velocityFactor = 4;
+        controls.jumpVelocity = 6;
+
+        const canvas = renderer.domElement;
+        canvas.addEventListener('click', () => {
+            canvas.requestPointerLock();
+        });
+        document.addEventListener('pointerlockchange', () => {
+            controls.enabled = document.pointerLockElement === canvas;
+        });
+
+        const floor = new THREE.Mesh(new THREE.BoxGeometry(100, 1, 100), new THREE.MeshPhongMaterial({ color: 'green', map: new THREE.TextureLoader().load('lib/ground.jpg') }));
+        scene.add(floor);
+
+        const floroBody = new CANNON.Body({
+            mass: 0,
+            shape: new CANNON.Box(new CANNON.Vec3(50, 0.5, 50))
+        });
+        floroBody.position.set(0, 0, 0);
+        world.addBody(floroBody);
+
+        const light = new THREE.DirectionalLight(0xffffff, 1);
+        light.position.set(5, 20, 7.5);
+        scene.add(light);
+
+
+        class Bully {
+            constructor(x, y, z) {
+                const shape = new CANNON.Sphere(2.5);
+                const body = new CANNON.Body({
+                    mass: 1,
+                    shape: shape,
+                    position: new CANNON.Vec3(x, y, z)
+                });
+                body.linearDamping = .5;
+                body.updateMassProperties();
+                world.addBody(body);
+                this.body = body;
+
+                this.canJump = false;
+                let contactNormal = new CANNON.Vec3();
+                let upAxis = new CANNON.Vec3(0, 1, 0);
+                body.addEventListener("collide", (e) => {
+                    let contact = e.contact;
+
+                    if (contact.bi.id == body.id)
+                        contact.ni.negate(contactNormal);
+                    else
+                        contactNormal.copy(contact.ni);
+
+                    if (contactNormal.dot(upAxis) > 0.5)
+                        this.canJump = true;
+                });
+
+                let geo = new THREE.BoxGeometry(5, 5, 1);
+
+                let imgTex = new THREE.TextureLoader().load('lib/bully.png');
+
+                let materials = [
+                    new THREE.MeshBasicMaterial({ color: 'gray' }), // right
+                    new THREE.MeshBasicMaterial({ color: 'gray' }), // left
+                    new THREE.MeshBasicMaterial({ color: 'gray' }), // top
+                    new THREE.MeshBasicMaterial({ color: 'gray' }), // bottom
+                    new THREE.MeshBasicMaterial({ map: imgTex, color: 'white' }), // front
+                    new THREE.MeshBasicMaterial({ color: 'gray' })  // back
+                ];
+
+                let mesh = new THREE.Mesh(geo, materials);
+                scene.add(mesh);
+                this.mesh = mesh;
+
+                this.moveForward = true;
+                this.moveBackward = false;
+                this.moveLeft = false;
+                this.moveRight = false;
+                this.jump = false;
+
+                this.velocityFactor = 4;
+            }
+
+
+            chooseBehaviour() {
+                const playp = playerBody.position;
+                this.mesh.lookAt(new THREE.Vector3(playp.x, this.body.position.y, playp.z));
+            }
+
+            update(delta) {
+
+                this.chooseBehaviour();
+
+                const inputVelocity = new THREE.Vector3();
+                delta *= 5;
+
+                inputVelocity.set(0, 0, 0);
+
+                if (this.moveForward) {
+                    inputVelocity.z = this.velocityFactor * delta;
+                }
+                if (this.moveBackward) {
+                    inputVelocity.z = -this.velocityFactor * delta;
+                }
+                if (this.moveLeft) {
+                    inputVelocity.x = -this.velocityFactor * delta;
+                }
+                if (this.moveRight) {
+                    inputVelocity.x = this.velocityFactor * delta;
+                }
+
+                let dx = playerBody.position.x - this.body.position.x;
+                let dz = playerBody.position.z - this.body.position.z;
+                let yaw = 0;
+                if (Math.abs(dz) > 0.01 || Math.abs(dx) > 0.01) {
+                    yaw = Math.atan2(dx, dz);
+                } else {
+                    yaw = this.mesh.rotation.y || 0;
+                }
+                
+                this.body.velocity.x += inputVelocity.z * Math.sin(yaw) + inputVelocity.x * Math.cos(yaw);
+                this.body.velocity.z += inputVelocity.z * Math.cos(yaw) - inputVelocity.x * Math.sin(yaw);
+
+                if (this.canJump && this.jump) {
+                    this.body.velocity.y = 12;
+                    this.canJump = false;
+                }
+
+                this.mesh.position.copy(this.body.position);
+            }
+        }
+
+        let bully = new Bully(10, 10, 10);
+
+
+        const clock = new THREE.Clock();
+        const animate = function () {
+            requestAnimationFrame(animate);
+            const delta = Math.min(clock.getDelta(), 0.1);
+            controls.update(delta);
+            bully.update(delta);
+            world.step(1 / 60);
+            renderer.render(scene, camera);
+        }
+        animate();
+    </script>
+</body>
+
+</html>
