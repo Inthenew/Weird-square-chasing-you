@@ -1,6 +1,6 @@
 # THE BULLY ALBUM CHASES YOU
 
-<video src="https://raw.githubusercontent.com/Inthenew/Weird-square-chasing-you/main/video.mp4"
-       controls
-       width="700">
-</video>
+
+
+https://github.com/user-attachments/assets/64650d49-c62a-49fb-b5c9-2c2ba1491862
+
